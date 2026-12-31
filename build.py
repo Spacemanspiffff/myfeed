@@ -133,12 +133,12 @@ media.sort(key=lambda m:-m['ts'])
 
 PAGE='''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="apple-mobile-web-app-capable" content="yes"><title>My Feed</title>
-<style>:root{color-scheme:dark}body{margin:0 auto;max-width:620px;padding:12px 14px;background:#10161c;color:#e4eaef;font:16px/1.4 system-ui}
-a{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #2b3844;color:inherit;text-decoration:none}
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-status-bar-style" content="black"><title>My Feed</title>
+<style>:root{color-scheme:dark}body{margin:0 auto;max-width:620px;padding:12px 14px;background:#000;color:#e4eaef;font:16px/1.4 system-ui}
+a{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #262626;color:inherit;text-decoration:none}
 a div{flex:1}small{color:#9aabb9}img{width:72px;height:72px;object-fit:cover;border-radius:8px}
-button,select{font:inherit;background:#19222b;color:#e4eaef;border:1px solid #2b3844;border-radius:16px;padding:4px 12px;margin:3px}</style>
-<button id="s"></button><details><summary>Adjust mix</summary><div id="m"></div><p><a style="display:inline;border:0;color:#e3a857" href="https://github.com/Spacemanspiffff/myfeed/edit/main/interests.txt">+ Add an interest</a></p><div id="x"></div></details><div id="f"></div>
+button,select{font:inherit;background:#111;color:#e4eaef;border:1px solid #262626;border-radius:16px;padding:4px 12px;margin:3px}</style>
+<div><small>Version 1.1 · built <span id="ver"></span></small></div><button id="s"></button><details><summary>Adjust mix</summary><div id="m"></div><p><a style="display:inline;border:0;color:#e3a857" href="https://github.com/Spacemanspiffff/myfeed/edit/main/interests.txt">+ Add an interest</a></p><div id="x"></div></details><div id="f"></div>
 <p><small id="n"></small></p><script>
 const P=__POSTS__,F=__FAILED__;let c={};try{c=JSON.parse(localStorage.getItem('cfg'))||{}}catch(e){}
 const el=(t,x)=>{const e=document.createElement(t);if(x)e.textContent=x;return e};
@@ -147,13 +147,14 @@ const T=[...new Set(P.map(p=>p.t))];c.src=c.src||{};const sw=s=>c.src[s]??1;
 function sources(){const x=$('x');x.textContent='';Object.entries(c.src).forEach(([s,w])=>{const b=el('button',s+': '+(w===0?'blocked':w>1?'more':'less')+' ✕');b.onclick=()=>{delete c.src[s];save();sources()};x.append(b)})}
 T.forEach(t=>{const l=el('label',t+' '),s=el('select');['Off','Less','Normal','More'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lv(t);s.onchange=()=>{c[t]=+s.value;save()};l.append(s,el('br'));$('m').append(l)});
 $('s').onclick=()=>{c.newest=!c.newest;save()};
-function show(p){const v=el('div');v.style.cssText='position:fixed;inset:0;overflow:auto;background:#10161c;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px;z-index:9';
+function show(p){const v=el('div');v.style.cssText='position:fixed;inset:0;overflow:auto;background:#000;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px;z-index:9';
 const b=el('button','‹ Back');b.onclick=()=>v.remove();v.append(b,el('h3',p.title),el('small',p.s),el('br'));
 [['More from this source',2],['Less',.4],['Block',0]].forEach(([n,w])=>{const k=el('button',n);k.onclick=()=>{c.src[p.s]=w;save();sources();if(w)k.textContent='Saved';else v.remove()};v.append(k)});
 (p.sum||p.ex||'This feed gives no preview.').split(/\\n+/).forEach(x=>v.append(el('p',x)));
 if(!p.sum)v.append(el('small','Feed preview, not an AI summary.'));
 p.imgs.forEach(u=>{const i=el('img');i.src=u;i.alt='';i.style.cssText='display:block;width:100%;height:auto;margin:10px 0';i.onerror=()=>i.remove();v.append(i)});
 const a=el('a','Open full article ›');a.href=p.u;a.style.border=0;v.append(a);document.body.append(v)}
+$('ver').textContent=new Date(__BUILT__*1000).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function draw(){$('s').textContent=c.newest?'Sort: Newest':'Sort: Mix';$('f').textContent='';
 let list=[];T.forEach((t,i)=>{const w=[0,.4,1,2][lv(t)];if(w)P.filter(p=>p.t===t&&sw(p.s)>0).sort((a,b)=>b.ts-a.ts).forEach((p,n)=>list.push({...p,r:(n+1)/(w*sw(p.s))+i/100}))});
 list.sort((a,b)=>c.newest?b.ts-a.ts:a.r-b.r);
@@ -163,7 +164,7 @@ if(p.img){const i=el('img');i.src=p.img;i.loading='lazy';i.alt='';a.append(i)}a.
 $('n').textContent='Updated __NOW__ UTC.'+(F.length?' Could not load: '+F.join(', '):'');sources();draw();
 
 const M=__MEDIA__,o=el('div'),bar=el('nav');document.body.append(o,bar);document.body.style.paddingBottom='90px';
-bar.style.cssText='position:fixed;left:0;right:0;bottom:0;display:flex;background:#10161c;border-top:1px solid #2b3844;padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:8';
+bar.style.cssText='position:fixed;left:0;right:0;bottom:0;display:flex;background:#000;border-top:1px solid #262626;padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:8';
 let io,sound=false;
 async function talk(m,box){box.textContent='Loading…';try{const r=await(await fetch('https://mastodon.social/api/v1/statuses/'+m.id+'/context')).json();box.textContent='';
 r.descendants.forEach(d=>{const x=new DOMParser().parseFromString(d.content,'text/html').body.textContent;box.append(el('small','@'+d.account.acct),el('p',x))});if(!r.descendants.length)box.textContent='No comments yet.'}catch(e){box.textContent='Could not load comments.'}}
@@ -176,7 +177,7 @@ if(full){d.style.cssText='position:relative;height:100%;scroll-snap-align:start;
 t.style.cssText='position:absolute;left:0;right:0;bottom:0;max-height:60%;overflow:auto;padding:12px;background:linear-gradient(transparent,#000c)'}else{d.style.marginBottom='22px';v.style.cssText='display:block;width:100%;height:auto'}
 d.append(v,t);return d}
 function tab(k){if(io)io.disconnect();o.textContent='';[$('s'),$('f'),$('n'),document.querySelector('details')].forEach(e=>e.style.display=k==='read'?'':'none');
-[...bar.children].forEach(b=>b.style.borderColor=b.dataset.k===k?'#e3a857':'#2b3844');scrollTo(0,0);if(k==='read')return;
+[...bar.children].forEach(b=>b.style.borderColor=b.dataset.k===k?'#e3a857':'#262626');scrollTo(0,0);if(k==='read')return;
 const list=M.filter(m=>m.k===k&&lv(m.t)>0&&sw(m.s)>0),full=k==='video';
 o.style.cssText=full?'position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:calc(env(safe-area-inset-bottom) + 58px);overflow-y:auto;scroll-snap-type:y mandatory;background:#000;z-index:7':'';
 if(!list.length)o.append(el('p','Nothing here yet.'));list.forEach(m=>o.append(card(m,full)));
@@ -185,6 +186,6 @@ if(full){o.scrollTop=0;io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.
 </script></html>'''
 j=lambda x:json.dumps(x).replace('<','\\u003c')
 os.makedirs('site',exist_ok=True)
-open('site/index.html','w').write(PAGE.replace('__NOW__',time.strftime('%b %d %H:%M',time.gmtime())).replace('__FAILED__',j(failed)).replace('__POSTS__',j(posts)).replace('__MEDIA__',j(media)))
+open('site/index.html','w').write(PAGE.replace('__NOW__',time.strftime('%b %d %H:%M',time.gmtime())).replace('__FAILED__',j(failed)).replace('__POSTS__',j(posts)).replace('__MEDIA__',j(media)).replace('__BUILT__',str(int(time.time()))))
 json.dump(keep,open('site/sum.json','w'))
 print(len(posts),'posts,',new,'new summaries')
