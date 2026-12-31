@@ -29,6 +29,15 @@ for topic,q,hours in [("Defence",'"Institute for the Study of War" assessment',4
 ("Comedy",'stand-up comedy special OR Jeff Arcuri',336),("Canadian money",'Canada personal finance TFSA RRSP',336),("Questrade security",'Questrade breach OR phishing OR security',336),("Volvo V60",'Volvo V60 recall OR V60 R-Design',336)]:
     FEEDS.append((topic,"Google News",news(q),hours,""))
 
+# Your own interests: one per line in interests.txt
+if os.path.exists('interests.txt'):
+    for x in open('interests.txt',encoding='utf-8'):
+        x=x.strip()
+        if x and not x.startswith('#'):
+            FEEDS.append((x,"Google News",news(x+" news"),336,""))
+            for extra in (" technique OR how to"," equipment review OR buying guide"):
+                FEEDS.append((x,"Google News",news(x+extra).replace('when%3A14d','when%3A2y'),17520,""))
+
 def parse(xml,topic,src,hours,key):
     out=[]
     for it in ET.fromstring(xml).iter():
@@ -90,27 +99,29 @@ PAGE='''<!doctype html><html lang="en"><meta charset="utf-8">
 a{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #2b3844;color:inherit;text-decoration:none}
 a div{flex:1}small{color:#9aabb9}img{width:72px;height:72px;object-fit:cover;border-radius:8px}
 button,select{font:inherit;background:#19222b;color:#e4eaef;border:1px solid #2b3844;border-radius:16px;padding:4px 12px;margin:3px}</style>
-<button id="s"></button><details><summary>Adjust mix</summary><div id="m"></div></details><div id="f"></div>
+<button id="s"></button><details><summary>Adjust mix</summary><div id="m"></div><p><a style="display:inline;border:0;color:#e3a857" href="https://github.com/Spacemanspiffff/myfeed/edit/main/interests.txt">+ Add an interest</a></p><div id="x"></div></details><div id="f"></div>
 <p><small id="n"></small></p><script>
 const P=__POSTS__,F=__FAILED__;let c={};try{c=JSON.parse(localStorage.getItem('cfg'))||{}}catch(e){}
 const el=(t,x)=>{const e=document.createElement(t);if(x)e.textContent=x;return e};
 const $=i=>document.getElementById(i),lv=t=>c[t]??2,save=()=>{try{localStorage.setItem('cfg',JSON.stringify(c))}catch(e){}draw()};
-const T=[...new Set(P.map(p=>p.t))];
+const T=[...new Set(P.map(p=>p.t))];c.src=c.src||{};const sw=s=>c.src[s]??1;
+function sources(){const x=$('x');x.textContent='';Object.entries(c.src).forEach(([s,w])=>{const b=el('button',s+': '+(w===0?'blocked':w>1?'more':'less')+' ✕');b.onclick=()=>{delete c.src[s];save();sources()};x.append(b)})}
 T.forEach(t=>{const l=el('label',t+' '),s=el('select');['Off','Less','Normal','More'].forEach((n,i)=>s.add(new Option(n,i)));s.value=lv(t);s.onchange=()=>{c[t]=+s.value;save()};l.append(s,el('br'));$('m').append(l)});
 $('s').onclick=()=>{c.newest=!c.newest;save()};
 function show(p){const v=el('div');v.style.cssText='position:fixed;inset:0;overflow:auto;background:#10161c;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px;z-index:9';
-const b=el('button','‹ Back');b.onclick=()=>v.remove();v.append(b,el('h3',p.title),el('small',p.s));
+const b=el('button','‹ Back');b.onclick=()=>v.remove();v.append(b,el('h3',p.title),el('small',p.s),el('br'));
+[['More from this source',2],['Less',.4],['Block',0]].forEach(([n,w])=>{const k=el('button',n);k.onclick=()=>{c.src[p.s]=w;save();sources();if(w)k.textContent='Saved';else v.remove()};v.append(k)});
 (p.sum||p.ex||'This feed gives no preview.').split(/\\n+/).forEach(x=>v.append(el('p',x)));
 if(!p.sum)v.append(el('small','Feed preview, not an AI summary.'));
 p.imgs.forEach(u=>{const i=el('img');i.src=u;i.alt='';i.style.cssText='display:block;width:100%;height:auto;margin:10px 0';i.onerror=()=>i.remove();v.append(i)});
 const a=el('a','Open full article ›');a.href=p.u;a.style.border=0;v.append(a);document.body.append(v)}
 function draw(){$('s').textContent=c.newest?'Sort: Newest':'Sort: Mix';$('f').textContent='';
-let list=[];T.forEach((t,i)=>{const w=[0,.4,1,2][lv(t)];if(w)P.filter(p=>p.t===t).sort((a,b)=>b.ts-a.ts).forEach((p,n)=>list.push({...p,r:(n+1)/w+i/100}))});
+let list=[];T.forEach((t,i)=>{const w=[0,.4,1,2][lv(t)];if(w)P.filter(p=>p.t===t&&sw(p.s)>0).sort((a,b)=>b.ts-a.ts).forEach((p,n)=>list.push({...p,r:(n+1)/(w*sw(p.s))+i/100}))});
 list.sort((a,b)=>c.newest?b.ts-a.ts:a.r-b.r);
 list.forEach(p=>{const a=el('a'),d=el('div');a.href=p.u;const h=Math.max(1,Math.round((Date.now()/1000-p.ts)/3600));
 d.append(el('small',p.s+' · '+(h<48?h+'h':Math.round(h/24)+'d')),el('br'),document.createTextNode(p.title));a.append(d);
 if(p.img){const i=el('img');i.src=p.img;i.loading='lazy';i.alt='';a.append(i)}a.onclick=e=>{e.preventDefault();show(p)};$('f').append(a)})}
-$('n').textContent='Updated __NOW__ UTC.'+(F.length?' Could not load: '+F.join(', '):'');draw();
+$('n').textContent='Updated __NOW__ UTC.'+(F.length?' Could not load: '+F.join(', '):'');sources();draw();
 </script></html>'''
 j=lambda x:json.dumps(x).replace('<','\\u003c')
 os.makedirs('site',exist_ok=True)
