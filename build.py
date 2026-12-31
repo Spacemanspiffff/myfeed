@@ -60,6 +60,12 @@ for topic,name,url in [("Hunting and archery","ArcheryTalk","https://www.archery
 ("Science and space","Phys.org","https://phys.org/rss-feed/"),("Defence","Breaking Defense","https://breakingdefense.com/feed/")]:
     FEEDS.append((topic,name,url,720,""))
 
+# Forums with open, threaded comments
+for topic,host,name in [("Hunting and archery","lemmy.world","hunting"),("Hunting and archery","lemmy.world","archery"),("Science and space","lemmy.world","space"),("Canadian money","lemmy.ca","personalfinancecanada"),("Local alerts","lemmy.ca","ontario"),("Defence","lemmy.world","military")]:
+    FEEDS.append((topic,"Forum: "+host+" "+name,"https://"+host+"/feeds/c/"+name+".xml?sort=New",720,""))
+for topic,site in [("Science and space","astronomy"),("Radiation","physics"),("Canadian money","money"),("Volvo V60","mechanics"),("Sports","sports")]:
+    FEEDS.append((topic,"Forum: "+site+".stackexchange.com","https://"+site+".stackexchange.com/feeds",720,"radiation" if site=="physics" else "Volvo" if site=="mechanics" else ""))
+
 def parse(xml,topic,src,hours,key):
     out=[]
     for it in ET.fromstring(xml).iter():
@@ -84,7 +90,8 @@ def parse(xml,topic,src,hours,key):
         img=imgs[0] if imgs else ''
         source=f.get('source') or src
         if f.get('source'):title=title.removesuffix(' - '+source)
-        out.append(dict(imgs=imgs,text=text,t=topic,s=source,title=title,u=link,img=img if img.startswith('https://') else '',ts=ts))
+        th=next((x for x in(f.get('comments'),f.get('guid'),f.get('id'),link) if x and re.search(r'^https://(lemmy\.[a-z]+/post/\d+|[a-z]+\.stackexchange\.com/q(uestions)?/\d+)',x)),'')
+        out.append(dict(th=th,imgs=imgs,text=text,t=topic,s=source,title=title,u=link,img=img if img.startswith('https://') else '',ts=ts))
     return sorted(out,key=lambda p:-p['ts'])[:8]
 
 posts,failed,seen=[],[],set()
@@ -185,8 +192,8 @@ PAGE='''<!doctype html><html lang="en"><meta charset="utf-8">
 a{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #262626;color:inherit;text-decoration:none}
 a div{flex:1}small{color:#9aabb9}img{width:72px;height:72px;object-fit:cover;border-radius:8px}
 button,select{font:inherit;background:#111;color:#e4eaef;border:1px solid #262626;border-radius:16px;padding:4px 12px;margin:3px}</style>
-<button id="rf">↻ Refresh</button><button id="g">⚙ Settings</button><button id="s"></button><div id="al"></div>
-<div id="set" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="done">Done</button><h3>Settings</h3><small>Version 1.5 · built <span id="ver"></span></small>
+<button id="rf" aria-label="Refresh" style="font-size:1.2rem">↻</button><button id="g" aria-label="Settings" style="font-size:1.2rem">⚙</button><button id="s"></button><div id="al"></div>
+<div id="set" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="done">Done</button><h3>Settings</h3><small>Version 1.7 · built <span id="ver"></span></small>
 <h4>Add an interest</h4><input id="q" placeholder="Start typing…" autocomplete="off" style="width:100%;box-sizing:border-box;font:inherit;background:#111;color:#e4eaef;border:1px solid #262626;border-radius:12px;padding:10px"><div id="res"></div><h4>Read in the last 7 days</h4><div id="hi"></div><h4>Adjusted sources</h4><div id="x"></div></div><button id="mb" style="position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 8px);z-index:9">🎚 Mix</button><div id="sheet" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="sd">Done</button><h3 id="st"></h3><div id="m"></div></div><div id="f"></div>
 <p><small id="n"></small></p><script>
 const P=__POSTS__,F=__FAILED__;let c={};try{c=JSON.parse(localStorage.getItem('cfg'))||{}}catch(e){}
@@ -197,7 +204,7 @@ function sources(){const x=$('x');x.textContent='';Object.entries(c.src).forEach
 $('s').onclick=()=>{c.newest=!c.newest;save()};
 function show(p){const v=el('div');v.style.cssText='position:fixed;inset:0;overflow:auto;background:#000;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px;z-index:9';
 const b=el('button','‹ Back');b.onclick=()=>v.remove();v.append(b,el('h3',p.title),el('small',p.s),el('br'));
-v.append(ctl(p.s));
+v.append(ctl(p.s));if(p.th)thread(p,v);else if(label(p.s)==='Forum'){const r=el('a','Read replies on the forum ›');r.href=p.u;r.style.cssText='border:0;color:#e3a857';v.append(r)}
 (p.sum||p.ex||'This feed gives no preview.').split(/\\n+/).forEach(x=>v.append(el('p',x)));
 if(!p.sum)v.append(el('small','Feed preview, not an AI summary.'));
 if(p.chk){v.append(el('h4','Science check (AI, based on the article only)'));p.chk.split(/\\n+/).forEach(x=>v.append(el('p',x)))}p.imgs.forEach(u=>{const i=el('img');i.src=u;i.alt='';i.style.cssText='display:block;width:100%;height:auto;margin:10px 0';i.onerror=()=>i.remove();v.append(i)});
@@ -207,7 +214,7 @@ function draw(){$('s').textContent=c.newest?'Sort: Newest':'Sort: Mix';$('f').te
 let list=[];T.forEach((t,i)=>{const w=[0,.4,1,2][lv(t)];if(w)P.filter(p=>p.t===t&&sw(p.s)>0).sort((a,b)=>b.ts-a.ts).forEach((p,n)=>list.push({...p,r:(n+1)/(w*sw(p.s))+i/100}))});
 P.forEach(p=>{if(p.pri&&!(c.gone||[]).includes(p.t)&&sw(p.s)>0&&!list.some(q=>q.u===p.u))list.push({...p,r:0})});list=list.filter(p=>!done(p.u));list.sort((a,b)=>(!!b.pri-!!a.pri)||(c.newest?b.ts-a.ts:a.r-b.r));
 list.forEach(p=>{const a=el('a'),d=el('div');a.href=p.u;const h=Math.max(1,Math.round((Date.now()/1000-p.ts)/3600));
-d.append(el('small',p.s+' · '+(h<48?h+'h':Math.round(h/24)+'d')),document.createTextNode(' '),ctl(p.s),el('br'),document.createTextNode((p.pri?'PRIORITY: ':'')+(p.chk?'🔬 ':'')+p.title));a.append(d);
+d.append(el('small',label(p.s)+' · '+p.s.replace('Forum: ','')+' · '+(h<48?h+'h':Math.round(h/24)+'d')),document.createTextNode(' '),ctl(p.s),el('br'),document.createTextNode((p.pri?'PRIORITY: ':'')+(p.chk?'🔬 ':'')+p.title));a.append(d);
 if(p.img){const i=el('img');i.src=p.img;i.loading='lazy';i.alt='';a.append(i)}if(p.pri)a.style.cssText='background:#3a0f0c;padding:11px 8px;border-radius:8px';if(c.seen&&c.seen[p.u])d.style.opacity=.4;a.onclick=e=>{e.preventDefault();c.hist=[...(c.hist||[]),[Date.now(),p.title,p.u]];mark(p.u);save();show(p)};$('f').append(a)})}
 $('n').textContent='Updated __NOW__ UTC.'+(F.length?' Could not load: '+F.join(', '):'');sources();draw();
 
@@ -237,6 +244,21 @@ function mark(u){c.seen=c.seen||{};c.seen[u]=c.seen[u]||Date.now()}
 const see=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)mark(e.target.dataset.u)});try{localStorage.setItem('cfg',JSON.stringify(c))}catch(e){}},{threshold:.6});
 c.hist=(c.hist||[]).filter(r=>r[0]>Date.now()-6048e5);Object.entries(c.seen||{}).forEach(([u,t])=>{if(t<Date.now()-7776e6)delete c.seen[u]});
 const yt=new IntersectionObserver(es=>es.forEach(e=>{const f=e.target;if(e.isIntersecting)f.src=f.dataset.src;else if(f.src)f.src='about:blank'}),{threshold:.6});
+function label(s){if(s.startsWith('Forum:')||['ArcheryTalk','Rokslide','SaddleHunter','Canadian Gun Nutz','SwedeSpeed','Canadian Money Forum'].includes(s))return 'Forum';return /globe and mail|^cbc/i.test(s)?'🇨🇦 News':'News'}
+function plain(x){return new DOMParser().parseFromString(x,'text/html').body.textContent}
+function reply(who,text){const d=el('details');d.open=true;d.style.cssText='border-left:2px solid #444;padding-left:10px;margin:8px 0';const s=el('summary',who);s.style.color='#9aabb9';const b=el('p',text);b.style.whiteSpace='pre-wrap';d.append(s,b);return d}
+async function thread(p,v){const box=el('div'),h=el('h4','Replies'),wait=el('small','Loading…');box.append(h,wait);v.append(box);
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw r.status;return r.json()};
+try{const u=new URL(p.th),id=p.th.match(/(?:post|q|questions)\/(\d+)/)[1];
+if(u.host.startsWith('lemmy')){const j=await get('https://'+u.host+'/api/v3/comment/list?type_=All&sort=Hot&limit=50&max_depth=8&post_id='+id),at={};
+j.comments.sort((a,b)=>a.comment.path.split('.').length-b.comment.path.split('.').length).forEach(x=>{const k=x.comment,d=reply(x.creator.name,k.deleted||k.removed?'[removed]':k.content);at[k.id]=d;(at[k.path.split('.').at(-2)]||box).append(d)});
+if(!j.comments.length)box.append(el('small','No replies yet.'))}
+else{const site=u.host.split('.')[0],api='https://api.stackexchange.com/2.3/',q='?site='+site+'&filter=withbody&pagesize=30&order=',as=(await get(api+'questions/'+id+'/answers'+q+'desc&sort=votes')).items;
+const cs=(await get(api+'posts/'+[id,...as.map(a=>a.answer_id)].join(';')+'/comments'+q+'asc&sort=creation')).items,who=x=>plain(x.owner.display_name||'user');
+const under=(pid,to)=>cs.filter(x=>x.post_id==pid).forEach(x=>to.append(reply(who(x),plain(x.body))));
+under(id,box);as.forEach(a=>{const d=reply('Answer by '+who(a),plain(a.body));under(a.answer_id,d);box.append(d)});if(!as.length&&!cs.length)box.append(el('small','No replies yet.'))}
+wait.remove()}catch(e){wait.textContent='Replies could not load.'}
+const a=el('a','Open the thread ›');a.href=p.th;a.style.cssText='border:0;color:#e3a857';box.append(a)}
 function ctl(s,node){const w=el('span'),mk=(n,f)=>{const b=el('button',n);b.style.cssText='padding:0 9px;margin:0 3px';b.onclick=e=>{e.preventDefault();e.stopPropagation();f(b)};w.append(b);return b},set=v=>{c.src[s]=v;save();sources()};
 mk('+',b=>{set(2);b.textContent='✓'});mk('−',b=>{set(.4);b.textContent='✓'});mk('⋯',b=>{b.remove();mk('Block source',()=>{set(0);if(node)node.remove();w.textContent='Blocked'})});return w}
 function mix(){const m=$('m');m.textContent='';$('st').textContent={read:'Read',video:'Watch',image:'Look'}[cur]+' mix';
