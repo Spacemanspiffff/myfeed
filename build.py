@@ -38,6 +38,11 @@ if os.path.exists('interests.txt'):
             for extra in (" technique OR how to"," equipment review OR buying guide"):
                 FEEDS.append((x,"Google News",news(x+extra).replace('when%3A14d','when%3A2y'),17520,""))
 
+# Forum posts
+for topic,url in [("Outdoors","https://outdoors.stackexchange.com/feeds"),("History and explainers","https://history.stackexchange.com/feeds"),("Science and space","https://space.stackexchange.com/feeds"),
+("Outdoors","https://lemmy.world/feeds/c/camping.xml?sort=New"),("UFOs","https://lemmy.world/feeds/c/ufos.xml?sort=New"),("Comedy","https://lemmy.world/feeds/c/standupcomedy.xml?sort=New")]:
+    FEEDS.append((topic,"Forum: "+url.split('/')[2],url,17520,""))
+
 def parse(xml,topic,src,hours,key):
     out=[]
     for it in ET.fromstring(xml).iter():
@@ -92,6 +97,29 @@ for p in sorted(posts,key=lambda p:-p['ts']):
     p['sum']=s or ''
     p['ex']='' if s else text[:400]
 
+# Videos and pictures from public Mastodon hashtags
+TAGS=[("Hunting and archery","archery"),("Hunting and archery","bowhunting"),("Outdoors","camping"),("Outdoors","hiking"),("Outdoors","foraging"),("Comedy","standupcomedy"),("Comedy","comedy"),("Science and space","astrophotography"),("Science and space","spacex"),("Ontario urbex","urbex"),("History and explainers","oldphotos"),("Good news","wildlife"),("Volvo V60","volvo")]
+if os.path.exists('interests.txt'):
+    for line in open('interests.txt',encoding='utf-8'):
+        if line.strip() and not line.startswith('#'):TAGS.append((line.strip(),re.sub(r'\W','',line.lower())))
+media,got=[],set()
+for topic,tag in TAGS:
+    try:
+        url='https://mastodon.social/api/v1/timelines/tag/'+urllib.parse.quote(tag)+'?only_media=true&limit=40'
+        rows=json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'personal-feed-reader/0.1'}),timeout=30))
+    except Exception as e:
+        print(tag,e);failed.append('#'+tag);continue
+    n={'video':0,'image':0}
+    for r in rows:
+        if r.get('sensitive') or r.get('spoiler_text'):continue
+        for m in r['media_attachments']:
+            k='video' if m['type'] in('video','gifv') else m['type']
+            if k not in n or n[k]>=8 or not m.get('url') or m['url'] in got:continue
+            if ((m.get('meta') or {}).get('original') or {}).get('duration',0)>90:continue
+            got.add(m['url']);n[k]+=1
+            media.append(dict(k=k,t=topic,s='@'+r['account']['acct'],u=m['url'],pre=m.get('preview_url') or '',id=r['id'],n=r['replies_count'],link=r['url'],ts=datetime.fromisoformat(r['created_at'].replace('Z','+00:00')).timestamp(),text=html.unescape(re.sub(r'<[^>]+>',' ',r['content']))[:300]))
+media.sort(key=lambda m:-m['ts'])
+
 PAGE='''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><title>My Feed</title>
@@ -122,9 +150,29 @@ list.forEach(p=>{const a=el('a'),d=el('div');a.href=p.u;const h=Math.max(1,Math.
 d.append(el('small',p.s+' · '+(h<48?h+'h':Math.round(h/24)+'d')),el('br'),document.createTextNode(p.title));a.append(d);
 if(p.img){const i=el('img');i.src=p.img;i.loading='lazy';i.alt='';a.append(i)}a.onclick=e=>{e.preventDefault();show(p)};$('f').append(a)})}
 $('n').textContent='Updated __NOW__ UTC.'+(F.length?' Could not load: '+F.join(', '):'');sources();draw();
+
+const M=__MEDIA__,o=el('div'),bar=el('nav');document.body.append(o,bar);document.body.style.paddingBottom='90px';
+bar.style.cssText='position:fixed;left:0;right:0;bottom:0;display:flex;background:#10161c;border-top:1px solid #2b3844;padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:8';
+let io,sound=false;
+async function talk(m,box){box.textContent='Loading…';try{const r=await(await fetch('https://mastodon.social/api/v1/statuses/'+m.id+'/context')).json();box.textContent='';
+r.descendants.forEach(d=>{const x=new DOMParser().parseFromString(d.content,'text/html').body.textContent;box.append(el('small','@'+d.account.acct),el('p',x))});if(!r.descendants.length)box.textContent='No comments yet.'}catch(e){box.textContent='Could not load comments.'}}
+function card(m,full){const d=el('div'),v=el(m.k==='video'?'video':'img');
+if(m.k==='video'){v.src=m.u;v.poster=m.pre;v.loop=v.muted=v.playsInline=true;v.preload='metadata';v.onclick=()=>{sound=!sound;v.muted=!sound;v.play()}}else{v.src=m.u;v.loading='lazy';v.alt=m.text}
+const t=el('div');t.append(el('small',m.s+' · '+m.t),el('br'),el('span',m.text.slice(0,140)),el('br'));
+const box=el('div'),b=el('button','Comments ('+m.n+')'),x=el('button','Block');b.onclick=()=>{box.textContent?box.textContent='':talk(m,box)};x.onclick=()=>{c.src[m.s]=0;save();sources();d.remove()};t.append(b,x,box);
+if(full){d.style.cssText='position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always';v.style.cssText='width:100%;height:100%;object-fit:contain;background:#000';
+t.style.cssText='position:absolute;left:0;right:0;bottom:0;max-height:60%;overflow:auto;padding:12px;background:linear-gradient(transparent,#000c)'}else{d.style.marginBottom='22px';v.style.cssText='display:block;width:100%;height:auto'}
+d.append(v,t);return d}
+function tab(k){if(io)io.disconnect();o.textContent='';[$('s'),$('f'),$('n'),document.querySelector('details')].forEach(e=>e.style.display=k==='read'?'':'none');
+[...bar.children].forEach(b=>b.style.borderColor=b.dataset.k===k?'#e3a857':'#2b3844');scrollTo(0,0);if(k==='read')return;
+const list=M.filter(m=>m.k===k&&lv(m.t)>0&&sw(m.s)>0),full=k==='video';
+o.style.cssText=full?'position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:calc(env(safe-area-inset-bottom) + 58px);overflow-y:auto;scroll-snap-type:y mandatory;background:#000;z-index:7':'';
+if(!list.length)o.append(el('p','Nothing here yet.'));list.forEach(m=>o.append(card(m,full)));
+if(full){o.scrollTop=0;io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){v.muted=!sound;v.play().catch(()=>{});const n=v.parentNode.nextSibling;if(n)n.firstChild.preload='auto'}else v.pause()}),{root:o,threshold:.6});o.querySelectorAll('video').forEach(v=>io.observe(v))}}
+[['read','Read'],['video','Watch'],['image','Look']].forEach(([k,n])=>{const b=el('button',n);b.dataset.k=k;b.style.flex=1;b.onclick=()=>tab(k);bar.append(b)});tab('read');
 </script></html>'''
 j=lambda x:json.dumps(x).replace('<','\\u003c')
 os.makedirs('site',exist_ok=True)
-open('site/index.html','w').write(PAGE.replace('__NOW__',time.strftime('%b %d %H:%M',time.gmtime())).replace('__FAILED__',j(failed)).replace('__POSTS__',j(posts)))
+open('site/index.html','w').write(PAGE.replace('__NOW__',time.strftime('%b %d %H:%M',time.gmtime())).replace('__FAILED__',j(failed)).replace('__POSTS__',j(posts)).replace('__MEDIA__',j(media)))
 json.dump(keep,open('site/sum.json','w'))
 print(len(posts),'posts,',new,'new summaries')
