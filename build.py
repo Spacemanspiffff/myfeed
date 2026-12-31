@@ -167,6 +167,16 @@ for topic,name,cid in [("World news","The Economist","UC0p5jTq6Xx_DosDFxVXnWaQ")
             media.append(dict(k='video',yt=1,t=topic,s=name,u=i,pre='',id='',n=0,sens=False,link='https://www.youtube.com/shorts/'+i,ts=datetime.fromisoformat(f['published']).timestamp(),text=f.get('title') or ''))
             if n>=6:break
     except Exception as e:print(name,e);failed.append('YouTube: '+name)
+# YouTube comments, fetched here so the key never reaches the public page
+YK=os.environ.get('YOUTUBE_API_KEY')
+for m in media:
+    if not(YK and m.get('yt')):continue
+    try:
+        j=json.loads(page('https://www.googleapis.com/youtube/v3/commentThreads?part=snippet,replies&order=relevance&textFormat=plainText&maxResults=10&videoId='+m['u']+'&key='+YK))
+        one=lambda c:[c['snippet']['authorDisplayName'],c['snippet']['textDisplay'][:600]]
+        m['cm']=[one(x['snippet']['topLevelComment'])+[[one(r) for r in x.get('replies',{}).get('comments',[])]] for x in j['items']]
+        m['n']=len(m['cm'])
+    except Exception as e:print('comments',m['u'],e)
 media.sort(key=lambda m:(not m.get('yt'),-m['ts']))
 
 # Priority flags and AI science checks
@@ -186,15 +196,15 @@ for p in posts:
     p['chk']=v or ''
 
 PAGE='''<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-status-bar-style" content="black"><title>My Feed</title>
-<style>:root{color-scheme:dark}body{margin:0 auto;max-width:620px;padding:12px 14px;background:#000;color:#e4eaef;font:16px/1.4 system-ui}
+<style>*{box-sizing:border-box;min-width:0}html,body{overflow-x:hidden;overscroll-behavior-x:none}img,video,iframe{max-width:100%}p,span,small,summary,h3{overflow-wrap:anywhere}:root{color-scheme:dark}body{margin:0 auto;max-width:620px;padding:12px 14px;background:#000;color:#e4eaef;font:16px/1.4 system-ui}
 a{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #262626;color:inherit;text-decoration:none}
 a div{flex:1}small{color:#9aabb9}img{width:72px;height:72px;object-fit:cover;border-radius:8px}
 button,select{font:inherit;background:#111;color:#e4eaef;border:1px solid #262626;border-radius:16px;padding:4px 12px;margin:3px}</style>
 <button id="rf" aria-label="Refresh" style="font-size:1.2rem">↻</button><button id="g" aria-label="Settings" style="font-size:1.2rem">⚙</button><button id="s"></button><div id="al"></div>
-<div id="set" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="done">Done</button><h3>Settings</h3><small>Version 1.7 · built <span id="ver"></span></small>
-<h4>Add an interest</h4><input id="q" placeholder="Start typing…" autocomplete="off" style="width:100%;box-sizing:border-box;font:inherit;background:#111;color:#e4eaef;border:1px solid #262626;border-radius:12px;padding:10px"><div id="res"></div><h4>Read in the last 7 days</h4><div id="hi"></div><h4>Adjusted sources</h4><div id="x"></div></div><button id="mb" style="position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 8px);z-index:9">🎚 Mix</button><div id="sheet" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="sd">Done</button><h3 id="st"></h3><div id="m"></div></div><div id="f"></div>
+<div id="set" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="done">Done</button><h3>Settings</h3><small>Version 1.8 · built <span id="ver"></span></small>
+<h4>Add an interest</h4><input id="q" placeholder="Start typing…" autocomplete="off" style="width:100%;box-sizing:border-box;font:inherit;background:#111;color:#e4eaef;border:1px solid #262626;border-radius:12px;padding:10px"><div id="res"></div><div style="margin:14px 0"><button data-mix="read">Mix read</button> <button data-mix="video">Mix watch</button> <button data-mix="image">Mix look</button></div><h4>Read in the last 7 days</h4><div id="hi"></div><h4>Adjusted sources</h4><div id="x"></div></div><div id="sheet" hidden style="position:fixed;inset:0;overflow:auto;background:#000;z-index:10;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px"><button id="sd">Done</button><h3 id="st"></h3><div id="m"></div></div><div id="f"></div>
 <p><small id="n"></small></p><script>
 const P=__POSTS__,F=__FAILED__;let c={};try{c=JSON.parse(localStorage.getItem('cfg'))||{}}catch(e){}
 const el=(t,x)=>{const e=document.createElement(t);if(x)e.textContent=x;return e};
@@ -220,21 +230,21 @@ $('n').textContent='Updated __NOW__ UTC.'+(F.length?' Could not load: '+F.join('
 
 const M=__MEDIA__,o=el('div'),bar=el('nav');document.body.append(o,bar);document.body.style.paddingBottom='90px';
 bar.style.cssText='position:fixed;left:0;right:0;bottom:0;display:flex;background:#000;border-top:1px solid #262626;padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:8';
-let io,sound=false,cur='read';
-async function talk(m,box){box.textContent='Loading…';try{const r=await(await fetch('https://mastodon.social/api/v1/statuses/'+m.id+'/context')).json();box.textContent='';
+let io,sound=false,cur='read',mt='read';
+async function talk(m,box){if(m.cm){box.textContent='';m.cm.forEach(([who,text,rs])=>{const d=reply(who,text);rs.forEach(r=>d.append(reply(r[0],r[1])));box.append(d)});if(!m.cm.length)box.textContent='No comments yet.';return}box.textContent='Loading…';try{const r=await(await fetch('https://mastodon.social/api/v1/statuses/'+m.id+'/context')).json();box.textContent='';
 r.descendants.forEach(d=>{const x=new DOMParser().parseFromString(d.content,'text/html').body.textContent;box.append(el('small','@'+d.account.acct),el('p',x))});if(!r.descendants.length)box.textContent='No comments yet.'}catch(e){box.textContent='Could not load comments.'}}
 function card(m,full){const d=el('div'),v=el(m.yt?'iframe':m.k==='video'?'video':'img');
 if(m.yt){v.dataset.src='https://www.youtube.com/embed/'+m.u+'?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist='+m.u;v.allow='autoplay; encrypted-media';v.referrerPolicy='strict-origin-when-cross-origin';v.style.border=0;yt.observe(v)}else if(m.k==='video'){v.src=m.u;v.poster=m.pre;v.loop=v.muted=v.playsInline=true;v.preload='metadata';v.onclick=()=>{sound=!sound;v.muted=!sound;v.play()}}else{v.src=m.u;v.loading='lazy';v.alt=m.text}
 const t=el('div');t.append(el('small',m.s+' · '+m.t),el('br'),el('span',m.text.slice(0,140)),el('br'));
-const box=el('div'),b=el('button','Comments ('+m.n+')'),x=ctl(m.s,d);b.onclick=()=>{box.textContent?box.textContent='':talk(m,box)};if(m.id)t.append(b);t.append(x,box);
+const box=el('div'),b=el('button','Comments ('+m.n+')'),x=ctl(m.s,d);b.onclick=()=>{box.textContent?box.textContent='':talk(m,box)};if(m.id||m.cm)t.append(b);t.append(x,box);
 if(m.sens){v.style.filter='blur(30px)';const s=el('button','Sensitive: tap to show');s.onclick=()=>{v.style.filter='';s.remove()};t.prepend(s)}
-if(full){d.style.cssText='position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always';v.style.cssText='width:100%;height:100%;object-fit:contain;background:#000';
+if(full){d.style.cssText='position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden';v.style.cssText='width:100%;height:100%;object-fit:contain;background:#000';
 t.style.cssText='position:absolute;left:0;right:0;bottom:0;max-height:60%;overflow:auto;padding:12px;background:linear-gradient(transparent,#000c)'}else{d.style.marginBottom='22px';v.style.cssText='display:block;width:100%;height:auto'}
 if(m.yt){v.style.height='calc(100% - 110px)';t.style.cssText='height:110px;overflow:auto;padding:8px 12px'}v.dataset.u=m.u;see.observe(v);d.append(v,t);return d}
 function tab(k){cur=k;if(io)io.disconnect();o.textContent='';[$('s'),$('f'),$('n'),$('g')].forEach(e=>e.style.display=k==='read'?'':'none');
 [...bar.children].forEach(b=>b.style.borderColor=b.dataset.k===k?'#e3a857':'#262626');scrollTo(0,0);if(k==='read')return;
-const seenN={},list=M.filter(m=>m.k===k&&lv(m.t,k)>0&&sw(m.s)>0&&!done(m.u)).map(m=>{seenN[m.t]=(seenN[m.t]||0)+1;return{...m,r:seenN[m.t]/([0,.4,1,2][lv(m.t,k)]*sw(m.s))+(m.yt?0:.5)}}).sort((a,b)=>a.r-b.r),full=k==='video';
-o.style.cssText=full?'position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:calc(env(safe-area-inset-bottom) + 58px);overflow-y:auto;scroll-snap-type:y mandatory;background:#000;z-index:7':'';
+const seenN={},list=M.filter(m=>m.k===k&&lv(m.t,k)>0&&sw(m.s)>0&&!done(m.u)).map(m=>{seenN[m.t]=(seenN[m.t]||0)+1;return{...m,r:seenN[m.t]/([0,.4,1,2][lv(m.t,k)]*sw(m.s))+(m.yt?0:.5)}}).sort((a,b)=>a.r-b.r),full=true;
+o.style.cssText=full?'position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:calc(env(safe-area-inset-bottom) + 58px);overflow-y:auto;overflow-x:hidden;touch-action:pan-y;scroll-snap-type:y mandatory;background:#000;z-index:7':'';
 if(!list.length)o.append(el('p','Nothing here yet.'));list.forEach(m=>o.append(card(m,full)));
 if(full){o.scrollTop=0;io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){v.muted=!sound;v.play().catch(()=>{});const n=v.parentNode.nextSibling;if(n)n.firstChild.preload='auto'}else v.pause()}),{root:o,threshold:.6});o.querySelectorAll('video').forEach(v=>io.observe(v))}}
 [['read','Read'],['video','Watch'],['image','Look']].forEach(([k,n])=>{const b=el('button',n);b.dataset.k=k;b.style.flex=1;b.onclick=()=>tab(k);bar.append(b)});tab('read');
@@ -261,13 +271,13 @@ wait.remove()}catch(e){wait.textContent='Replies could not load.'}
 const a=el('a','Open the thread ›');a.href=p.th;a.style.cssText='border:0;color:#e3a857';box.append(a)}
 function ctl(s,node){const w=el('span'),mk=(n,f)=>{const b=el('button',n);b.style.cssText='padding:0 9px;margin:0 3px';b.onclick=e=>{e.preventDefault();e.stopPropagation();f(b)};w.append(b);return b},set=v=>{c.src[s]=v;save();sources()};
 mk('+',b=>{set(2);b.textContent='✓'});mk('−',b=>{set(.4);b.textContent='✓'});mk('⋯',b=>{b.remove();mk('Block source',()=>{set(0);if(node)node.remove();w.textContent='Blocked'})});return w}
-function mix(){const m=$('m');m.textContent='';$('st').textContent={read:'Read',video:'Watch',image:'Look'}[cur]+' mix';
-const all=cur==='read'?T.filter(t=>P.some(p=>p.t===t)||(c.mine||[]).includes(t)):[...new Set(M.filter(x=>x.k===cur).map(x=>x.t))];
+function mix(){const m=$('m');m.textContent='';$('st').textContent={read:'Read',video:'Watch',image:'Look'}[mt]+' mix';
+const all=mt==='read'?T.filter(t=>P.some(p=>p.t===t)||(c.mine||[]).includes(t)):[...new Set(M.filter(x=>x.k===mt).map(x=>x.t))];
 all.filter(t=>!(c.gone||[]).includes(t)).forEach(t=>{const r=el('div'),top=el('div'),name=el('span',t),val=el('small'),k=el('button','−'),s=el('input'),show=()=>val.textContent=' '+['Off','Less','Normal','More'][s.value];
 r.style.cssText='background:#111;border-radius:12px;padding:10px 12px;margin:8px 0';k.style.cssText='float:right;padding:0 10px';k.onclick=()=>{c.gone=[...(c.gone||[]),t];c.mine=(c.mine||[]).filter(x=>x!==t);save();mix()};
-s.type='range';s.min=0;s.max=3;s.value=lv(t,cur);s.style.cssText='width:100%;accent-color:#e3a857';s.oninput=()=>{c[cur+':'+t]=+s.value;show();save()};show();top.append(name,val,k);r.append(top,s);m.append(r)});
+s.type='range';s.min=0;s.max=3;s.value=lv(t,mt);s.style.cssText='width:100%;accent-color:#e3a857';s.oninput=()=>{c[mt+':'+t]=+s.value;show();save()};show();top.append(name,val,k);r.append(top,s);m.append(r)});
 (c.gone||[]).forEach(t=>{const k=el('button','Restore '+t);k.onclick=()=>{c.gone=c.gone.filter(x=>x!==t);save();mix()};m.append(k)})}
-$('mb').onclick=()=>{$('sheet').hidden=false;mix()};$('sd').onclick=()=>{$('sheet').hidden=true;tab(cur);if(cur==='read')draw()};
+document.querySelectorAll('[data-mix]').forEach(k=>k.onclick=()=>{mt=k.dataset.mix;$('sheet').hidden=false;mix()});$('sd').onclick=()=>{$('sheet').hidden=true;draw()};
 let queue=Promise.resolve();
 function load(t){if(!T.includes(t))T.push(t);mix();queue=queue.then(async()=>{try{const u='https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=15&timespan=2weeks&query='+encodeURIComponent('"'+t+'" sourcelang:english');const j=await(await fetch(u)).json();
 (j.articles||[]).forEach(a=>{if(a.url.startsWith('https://'))P.push({t,s:a.domain,title:a.title,u:a.url,img:a.socialimage||'',imgs:a.socialimage?[a.socialimage]:[],ts:Date.parse(a.seendate.replace(/(....)(..)(..)T(..)(..)(..)Z/,'$1-$2-$3T$4:$5:$6Z'))/1000,sum:'',ex:''})});draw()}catch(e){console.log(e)}await new Promise(r=>setTimeout(r,6000))})}
