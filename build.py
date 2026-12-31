@@ -98,26 +98,37 @@ for p in sorted(posts,key=lambda p:-p['ts']):
     p['ex']='' if s else text[:400]
 
 # Videos and pictures from public Mastodon hashtags
-TAGS=[("Hunting and archery","archery"),("Hunting and archery","bowhunting"),("Outdoors","camping"),("Outdoors","hiking"),("Outdoors","foraging"),("Comedy","standupcomedy"),("Comedy","comedy"),("Science and space","astrophotography"),("Science and space","spacex"),("Ontario urbex","urbex"),("History and explainers","oldphotos"),("Good news","wildlife"),("Volvo V60","volvo")]
+TAGS=[("Hunting and archery","archery"),("Hunting and archery","bowhunting"),("Outdoors","camping"),("Outdoors","hiking"),("Outdoors","foraging"),("Comedy","standupcomedy"),("Science and space","astrophotography"),("Science and space","spacex"),("Ontario urbex","urbex"),("History and explainers","oldphotos"),("Good news","wildlife"),("Volvo V60","volvo")]
 if os.path.exists('interests.txt'):
     for line in open('interests.txt',encoding='utf-8'):
         if line.strip() and not line.startswith('#'):TAGS.append((line.strip(),re.sub(r'\W','',line.lower())))
 media,got=[],set()
+TAGS.append(('Trending',None))
 for topic,tag in TAGS:
     try:
-        url='https://mastodon.social/api/v1/timelines/tag/'+urllib.parse.quote(tag)+'?only_media=true&limit=40'
+        url='https://mastodon.social/api/v1/timelines/tag/'+urllib.parse.quote(tag)+'?only_media=true&limit=40' if tag else 'https://mastodon.social/api/v1/trends/statuses?limit=40'
         rows=json.load(urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'personal-feed-reader/0.1'}),timeout=30))
     except Exception as e:
-        print(tag,e);failed.append('#'+tag);continue
+        print(tag,e);failed.append('#'+(tag or 'trending'));continue
     n={'video':0,'image':0}
     for r in rows:
-        if r.get('sensitive') or r.get('spoiler_text'):continue
         for m in r['media_attachments']:
-            k='video' if m['type'] in('video','gifv') else m['type']
+            k=m['type']
             if k not in n or n[k]>=8 or not m.get('url') or m['url'] in got:continue
             if ((m.get('meta') or {}).get('original') or {}).get('duration',0)>90:continue
             got.add(m['url']);n[k]+=1
-            media.append(dict(k=k,t=topic,s='@'+r['account']['acct'],u=m['url'],pre=m.get('preview_url') or '',id=r['id'],n=r['replies_count'],link=r['url'],ts=datetime.fromisoformat(r['created_at'].replace('Z','+00:00')).timestamp(),text=html.unescape(re.sub(r'<[^>]+>',' ',r['content']))[:300]))
+            media.append(dict(k=k,t=topic,s='@'+r['account']['acct'],u=m['url'],pre=m.get('preview_url') or '',id=r['id'],sens=bool(r.get('sensitive') or r.get('spoiler_text')),n=r['replies_count'],link=r['url'],ts=datetime.fromisoformat(r['created_at'].replace('Z','+00:00')).timestamp(),text=html.unescape(re.sub(r'<[^>]+>',' ',r['content']))[:300]))
+# Short standup clips from PeerTube
+def get(u):return json.load(urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'personal-feed-reader/0.1'}),timeout=30))
+try:
+    for v in get('https://sepiasearch.org/api/v1/search/videos?search=stand-up+comedy&durationMax=120&count=20&nsfw=both&sort=-publishedAt')['data']:
+        try:
+            host=v['account']['host'];d=get('https://'+host+'/api/v1/videos/'+v['uuid'])
+            files=d.get('files') or [];hls=d.get('streamingPlaylists') or []
+            u=hls[0]['playlistUrl'] if hls else files[0]['fileUrl']
+            media.append(dict(k='video',t='Comedy',s='@'+v['account']['name']+'@'+host,u=u,pre='https://'+host+d['previewPath'],id='',n=0,sens=bool(v.get('nsfw')),link=v['url'],ts=datetime.fromisoformat(v['publishedAt'].replace('Z','+00:00')).timestamp(),text=v['name']))
+        except Exception as e:print('clip',e)
+except Exception as e:print(e);failed.append('PeerTube standup')
 media.sort(key=lambda m:-m['ts'])
 
 PAGE='''<!doctype html><html lang="en"><meta charset="utf-8">
@@ -159,7 +170,8 @@ r.descendants.forEach(d=>{const x=new DOMParser().parseFromString(d.content,'tex
 function card(m,full){const d=el('div'),v=el(m.k==='video'?'video':'img');
 if(m.k==='video'){v.src=m.u;v.poster=m.pre;v.loop=v.muted=v.playsInline=true;v.preload='metadata';v.onclick=()=>{sound=!sound;v.muted=!sound;v.play()}}else{v.src=m.u;v.loading='lazy';v.alt=m.text}
 const t=el('div');t.append(el('small',m.s+' · '+m.t),el('br'),el('span',m.text.slice(0,140)),el('br'));
-const box=el('div'),b=el('button','Comments ('+m.n+')'),x=el('button','Block');b.onclick=()=>{box.textContent?box.textContent='':talk(m,box)};x.onclick=()=>{c.src[m.s]=0;save();sources();d.remove()};t.append(b,x,box);
+const box=el('div'),b=el('button','Comments ('+m.n+')'),x=el('button','Block');b.onclick=()=>{box.textContent?box.textContent='':talk(m,box)};x.onclick=()=>{c.src[m.s]=0;save();sources();d.remove()};if(m.id)t.append(b);t.append(x,box);
+if(m.sens){v.style.filter='blur(30px)';const s=el('button','Sensitive: tap to show');s.onclick=()=>{v.style.filter='';s.remove()};t.prepend(s)}
 if(full){d.style.cssText='position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always';v.style.cssText='width:100%;height:100%;object-fit:contain;background:#000';
 t.style.cssText='position:absolute;left:0;right:0;bottom:0;max-height:60%;overflow:auto;padding:12px;background:linear-gradient(transparent,#000c)'}else{d.style.marginBottom='22px';v.style.cssText='display:block;width:100%;height:auto'}
 d.append(v,t);return d}
